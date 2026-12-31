@@ -1,49 +1,29 @@
 import { Link } from 'react-router-dom'
+import { APP_VERSION } from '../lib/version'
 
-export function About() {
+export function About({ card = '/' }: { card?: string }) {
   return (
     <div className="about-page">
+      <Link to={card}>Back to your card</Link>
+      <h2>About Conference Bingo</h2>
       <section>
-        <h2>About Conference Bingo</h2>
-        <p>
-          Conference Bingo makes conferences more interactive and fun. Generate a randomised
-          5×5 bingo card loaded with buzzwords and clichés from your field, then mark off
-          squares as you hear them in talks. Cards are seed-based, so you can share the same
-          card with colleagues or give everyone a unique one.
-        </p>
-        <p>
-          Cards can be exported as PNG or PDF for printing. All processing happens in your
-          browser — no data is sent anywhere.
-        </p>
-      </section>
-
-      <section>
-        <h2>Features</h2>
+        <h3>How to play</h3>
         <ul>
-          <li>Randomised 5×5 bingo cards from preset word lists</li>
-          <li>Shareable cards via seed-based URL — same list and code give the same card</li>
-          <li>Custom word lists — add your own conference's jargon</li>
-          <li>Interactive play — click squares as you hear phrases</li>
-          <li>PNG and PDF export for printing or sharing</li>
-          <li>Reset card or generate a new one at any time</li>
+          <li>Start with the card on screen or open Card settings to choose a conference, your own phrases or numbers.</li>
+          <li>Mark a square when you hear the phrase or number. Select it again to undo. The centre is free.</li>
+          <li>Five across, down or diagonally wins. Choose Large-text list for bigger type.</li>
         </ul>
       </section>
-
       <section>
-        <h2>How to play</h2>
-        <p>
-          Choose a preset (or enter your own buzzwords), then choose Copy link to share the card with
-          your fellow attendees. As you sit through talks, click squares when you hear the
-          phrase. Complete a row, column, or diagonal to get BINGO!
-        </p>
-        <p>
-          A shared link includes the card code and the full custom list if you used one.
-          Your marks stay on this device. Choose New random card to play another layout.
-        </p>
+        <h3>Playing together</h3>
+        <p>Copy link gives everyone the same card without your marks. Anyone with a custom link can read your entire phrase list.</p>
+        <p>Copy code works when everyone already has the same list in the same order. Choose New random card for another layout.</p>
+        <p>Marks stay in this browser. If storage is blocked, they last only until you reload. Print your card or download a PNG or PDF to keep a copy.</p>
       </section>
 
       <section>
-        <h2>Technology</h2>
+        <h3>Technology</h3>
+        <p>Conference Bingo v{APP_VERSION} runs in your browser.</p>
         <ul>
           <li><strong>Canvas</strong> — card-to-image rendering for PNG export</li>
           <li><strong>jsPDF</strong> — PDF generation</li>
@@ -53,7 +33,7 @@ export function About() {
       </section>
 
       <section>
-        <h2>Source Code</h2>
+        <h3>Source code</h3>
         <p>
           Conference Bingo is open-source software. Contributions and issues welcome on{' '}
           <a href="https://github.com/genomicx/conferencebingo" target="_blank" rel="noopener noreferrer">
@@ -63,8 +43,8 @@ export function About() {
       </section>
 
       <section>
-        <h2>About the Author</h2>
-        <h3>Nabil-Fareed Alikhan</h3>
+        <h3>About the author</h3>
+        <strong>Nabil-Fareed Alikhan</strong>
         <p className="about-role">
           Senior Bioinformatician, Centre for Genomic Pathogen Surveillance, University of Oxford
         </p>
@@ -82,11 +62,7 @@ export function About() {
         </div>
       </section>
 
-      <div style={{ marginTop: '1rem' }}>
-        <Link to="/" style={{ color: 'var(--gx-accent)', textDecoration: 'none', fontWeight: 500 }}>
-          ← Back to Application
-        </Link>
-      </div>
+      <Link to={card}>Back to your card</Link>
     </div>
   )
 }

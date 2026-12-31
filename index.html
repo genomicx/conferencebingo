@@ -3,11 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/bingo.svg" type="image/svg+xml" />
     <title>Conference Bingo</title>
     <meta name="description" content="Generate shareable bingo cards for your next conference. Interactive, seeded, and exportable to PDF." />
     <script>
       (function() {
-        var t = localStorage.getItem('gx-theme') || 'dark';
+        var t = 'light';
+        try {
+          if (localStorage.getItem('gx-theme') === 'dark') t = 'dark';
+        } catch {}
         document.documentElement.setAttribute('data-theme', t);
       })();
     </script>

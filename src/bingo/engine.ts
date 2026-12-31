@@ -1,3 +1,4 @@
+import { read, write } from '../lib/storage'
 import { PRESETS } from './presets'
 
 // --- Seed words for generating readable seeds ---
@@ -120,23 +121,18 @@ function storageKey(mode: BingoMode, preset: string, seed: string): string {
   return `bingo-${mode}-${preset}-${seed}`
 }
 
-export function saveCheckedState(mode: BingoMode, preset: string, seed: string, cells: Set<number>): void {
-  if (!seed) return
-  localStorage.setItem(storageKey(mode, preset, seed), JSON.stringify([...cells]))
+export function saveCheckedState(mode: BingoMode, preset: string, seed: string, cells: Set<number>) {
+  if (!seed) return false
+  return write(storageKey(mode, preset, seed), JSON.stringify([...cells]))
 }
 
 export function loadCheckedState(mode: BingoMode, preset: string, seed: string): Set<number> {
   if (!seed) return new Set()
   try {
-    const saved = localStorage.getItem(storageKey(mode, preset, seed))
+    const saved = read(storageKey(mode, preset, seed))
     if (!saved) return new Set()
     return new Set((JSON.parse(saved) as number[]).filter(i => Number.isInteger(i) && i >= 0 && i < 25 && i !== 12))
   } catch {
     return new Set()
   }
-}
-
-export function clearCheckedState(mode: BingoMode, preset: string, seed: string): void {
-  if (!seed) return
-  localStorage.removeItem(storageKey(mode, preset, seed))
 }

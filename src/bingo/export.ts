@@ -6,31 +6,31 @@ function drawCard({ items: cardItems, mode: currentMode, seed: currentSeed, chec
   canvas.width = 2000;
   canvas.height = 2400;
   const ctx = canvas.getContext('2d')!;
-  const ink = '#0f172a';
+  const ink = '#163f3b';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = ink;
-  ctx.font = 'bold 82px sans-serif';
+  ctx.font = '600 82px PlexCondensed, sans-serif';
   ctx.fillText(title, 1000, 120, 1830);
   ctx.font = '48px monospace';
   ctx.fillText('Conference Bingo · ' + currentSeed, 1000, 218, 1830);
-  ctx.fillStyle = '#14b8a6';
+  ctx.fillStyle = '#deece2';
   ctx.fillRect(75, 310, 1850, 130);
   ctx.fillStyle = ink;
-  ctx.font = 'bold 80px sans-serif';
+  ctx.font = '700 90px Caveat, sans-serif';
   for (let col = 0; col < 5; col++) ctx.fillText('BINGO'[col], 260 + 370 * col, 380);
   cardItems.forEach((item, i) => {
     const x = 75 + i % 5 * 370;
     const y = 440 + Math.floor(i / 5) * 360;
     const marked = checkedCells.has(i);
-    ctx.fillStyle = i === 12 ? ink : marked ? '#2dd4bf' : '#fff';
+    ctx.fillStyle = marked ? '#ebf76c' : '#fffef6';
     ctx.fillRect(x, y, 370, 360);
     ctx.lineWidth = 3;
     ctx.strokeStyle = ink;
     ctx.strokeRect(x, y, 370, 360);
-    ctx.fillStyle = i === 12 ? '#fff' : ink;
+    ctx.fillStyle = i === 12 ? '#2653a0' : ink;
     if (marked) {
       ctx.lineWidth = 7;
       ctx.beginPath();
@@ -42,7 +42,7 @@ function drawCard({ items: cardItems, mode: currentMode, seed: currentSeed, chec
     let size = currentMode === 'number' ? 96 : 42;
     let lines: string[];
     do {
-      ctx.font = 'bold ' + size + 'px sans-serif';
+      ctx.font = '600 ' + size + 'px PlexCondensed, sans-serif';
       lines = [''];
       for (const word of String(item).split(/\s+/)) {
         const last = lines.length - 1;
@@ -54,7 +54,9 @@ function drawCard({ items: cardItems, mode: currentMode, seed: currentSeed, chec
       if (lines.length * size * 1.2 <= 290 && lines.every(l => ctx.measureText(l).width <= 334)) break;
       size -= 2;
     } while (size >= 20);
-    if (lines.length * size * 1.2 > 310) throw new Error('Phrase too long');
+    if (size < 20) {
+      throw new RangeError(`Shorten “${String(item).slice(0, 30)}…” in Custom phrases (row ${Math.floor(i / 5) + 1}, column ${i % 5 + 1}) before downloading.`)
+    }
     lines.forEach((line, n) => ctx.fillText(line, x + 185,
       y + 180 + (n - (lines.length - 1) / 2) * size * 1.2, 334));
   });
@@ -66,6 +68,7 @@ function drawCard({ items: cardItems, mode: currentMode, seed: currentSeed, chec
 export async function download(format: 'png' | 'pdf', card: CardState, title: string) {
   const prefix = card.mode === 'number' ? 'number' : card.preset === 'generic' ? 'conference' : card.preset
   const name = 'bingo-' + prefix + '-' + card.seed + '.' + format
+  await document.fonts.ready
   const canvas = drawCard(card, title)
   if (format === 'png') {
     const link = document.createElement('a')
