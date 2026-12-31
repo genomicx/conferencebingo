@@ -10,18 +10,19 @@ export function PresetSelector({ value, onChange, disabled }: PresetSelectorProp
   return (
     <div className="preset-row">
       <label htmlFor="preset-select" className="preset-label">
-        Card list
+        Conference
       </label>
       <select
         id="preset-select"
-        className="gx-input preset-select"
+        className="preset-select"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
       >
+        {value === 'custom' && <option value="custom">Custom phrases</option>}
         {PRESET_IDS.map((id) => (
           <option key={id} value={id}>
-            {PRESETS[id].name} ({PRESETS[id].items.length} items)
+            {PRESETS[id].name}
           </option>
         ))}
       </select>

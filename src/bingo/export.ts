@@ -1,129 +1,81 @@
-import type { BingoMode } from './engine'
+import type { CardState } from './engine'
 
-export async function exportPNG(
-  cardElement: HTMLElement,
-  seed: string,
-  mode: BingoMode,
-  preset: string,
-): Promise<void> {
-  const html2canvas = (await import('html2canvas')).default
-  const canvas = await html2canvas(cardElement, {
-    scale: 2,
-    backgroundColor: null,
-    useCORS: true,
-  })
-  const link = document.createElement('a')
-  const prefix = mode === 'conference'
-    ? (preset !== 'generic' ? preset : 'conference')
-    : 'number'
-  link.download = `bingo-${prefix}-${seed}.png`
-  link.href = canvas.toDataURL('image/png')
-  link.click()
+// Draw at print resolution, independent of device width, theme and list view.
+function drawCard({ items: cardItems, mode: currentMode, seed: currentSeed, checkedCells }: CardState, title: string) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 2000;
+  canvas.height = 2400;
+  const ctx = canvas.getContext('2d')!;
+  const ink = '#0f172a';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = ink;
+  ctx.font = 'bold 82px sans-serif';
+  ctx.fillText(title, 1000, 120, 1830);
+  ctx.font = '48px monospace';
+  ctx.fillText('Conference Bingo · ' + currentSeed, 1000, 218, 1830);
+  ctx.fillStyle = '#14b8a6';
+  ctx.fillRect(75, 310, 1850, 130);
+  ctx.fillStyle = ink;
+  ctx.font = 'bold 80px sans-serif';
+  for (let col = 0; col < 5; col++) ctx.fillText('BINGO'[col], 260 + 370 * col, 380);
+  cardItems.forEach((item, i) => {
+    const x = 75 + i % 5 * 370;
+    const y = 440 + Math.floor(i / 5) * 360;
+    const marked = checkedCells.has(i);
+    ctx.fillStyle = i === 12 ? ink : marked ? '#2dd4bf' : '#fff';
+    ctx.fillRect(x, y, 370, 360);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = ink;
+    ctx.strokeRect(x, y, 370, 360);
+    ctx.fillStyle = i === 12 ? '#fff' : ink;
+    if (marked) {
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(x + 310, y + 25);
+      ctx.lineTo(x + 325, y + 40);
+      ctx.lineTo(x + 350, y + 12);
+      ctx.stroke();
+    }
+    let size = currentMode === 'number' ? 96 : 42;
+    let lines: string[];
+    do {
+      ctx.font = 'bold ' + size + 'px sans-serif';
+      lines = [''];
+      for (const word of String(item).split(/\s+/)) {
+        const last = lines.length - 1;
+        const next = (lines[last] + ' ' + word).trim();
+        if (ctx.measureText(next).width <= 334) lines[last] = next;
+        else if (lines[last]) lines.push(word);
+        else lines[last] = word;
+      }
+      if (lines.length * size * 1.2 <= 290 && lines.every(l => ctx.measureText(l).width <= 334)) break;
+      size -= 2;
+    } while (size >= 20);
+    if (lines.length * size * 1.2 > 310) throw new Error('Phrase too long');
+    lines.forEach((line, n) => ctx.fillText(line, x + 185,
+      y + 180 + (n - (lines.length - 1) / 2) * size * 1.2, 334));
+  });
+  ctx.font = '36px sans-serif';
+  ctx.fillText('conferencebingo.genomicx.org', 1000, 2320);
+  return canvas;
 }
 
-export async function exportPDF(
-  items: (string | number)[],
-  checkedCells: Set<number>,
-  seed: string,
-  mode: BingoMode,
-  preset: string,
-): Promise<void> {
-  const { jsPDF } = await import('jspdf')
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
-
-  const pageW = doc.internal.pageSize.getWidth()
-  const pageH = doc.internal.pageSize.getHeight()
-  const margin = 15
-  const gridW = pageW - margin * 2
-  const cellW = gridW / 5
-  const cellH = mode === 'conference' ? 28 : 24
-  let startY = 50
-
-  // Title
-  doc.setFontSize(24)
-  doc.setFont('helvetica', 'bold')
-  const title = mode === 'conference' ? 'Conference Bingo' : 'Number Bingo'
-  doc.text(title, pageW / 2, 25, { align: 'center' })
-
-  // Seed
-  doc.setFontSize(10)
-  doc.setFont('courier', 'normal')
-  doc.setTextColor(100, 100, 100)
-  doc.text('Seed: ' + seed, pageW / 2, 35, { align: 'center' })
-  doc.setTextColor(0, 0, 0)
-
-  // B-I-N-G-O headers for number mode
-  if (mode === 'number') {
-    doc.setFontSize(16)
-    doc.setFont('helvetica', 'bold')
-    'BINGO'.split('').forEach((letter, col) => {
-      const x = margin + col * cellW
-      doc.setFillColor(13, 148, 136)
-      doc.rect(x, startY, cellW, 12, 'F')
-      doc.setTextColor(255, 255, 255)
-      doc.text(letter, x + cellW / 2, startY + 9, { align: 'center' })
-    })
-    startY += 14
-    doc.setTextColor(0, 0, 0)
+export async function download(format: 'png' | 'pdf', card: CardState, title: string) {
+  const prefix = card.mode === 'number' ? 'number' : card.preset === 'generic' ? 'conference' : card.preset
+  const name = 'bingo-' + prefix + '-' + card.seed + '.' + format
+  const canvas = drawCard(card, title)
+  if (format === 'png') {
+    const link = document.createElement('a')
+    link.download = name
+    link.href = canvas.toDataURL()
+    link.click()
+  } else {
+    const { jsPDF } = await import('jspdf')
+    const pdf = new jsPDF()
+    pdf.addImage(canvas.toDataURL('image/jpeg', .97), 'JPEG', 5, 20, 200, 240)
+    pdf.save(name)
   }
-
-  // Draw cells
-  for (let row = 0; row < 5; row++) {
-    for (let col = 0; col < 5; col++) {
-      const i = row * 5 + col
-      const x = margin + col * cellW
-      const y = startY + row * cellH
-
-      if (i === 12) {
-        doc.setFillColor(13, 148, 136)
-        doc.rect(x, y, cellW, cellH, 'F')
-        doc.setTextColor(255, 255, 255)
-        doc.setFontSize(9)
-        doc.setFont('helvetica', 'bold')
-        doc.text('FREE', x + cellW / 2, y + cellH / 2 - 1, { align: 'center' })
-        doc.text('SPACE', x + cellW / 2, y + cellH / 2 + 4, { align: 'center' })
-      } else if (checkedCells.has(i)) {
-        doc.setFillColor(209, 250, 229)
-        doc.rect(x, y, cellW, cellH, 'FD')
-        doc.setTextColor(13, 148, 136)
-      } else {
-        doc.setFillColor(255, 255, 255)
-        doc.rect(x, y, cellW, cellH, 'FD')
-        doc.setTextColor(51, 65, 85)
-      }
-
-      if (i !== 12) {
-        const text = String(items[i])
-        if (mode === 'number') {
-          doc.setFontSize(16)
-          doc.setFont('helvetica', 'bold')
-          doc.text(text, x + cellW / 2, y + cellH / 2 + 2, { align: 'center' })
-        } else {
-          doc.setFontSize(7)
-          doc.setFont('helvetica', 'normal')
-          const lines = doc.splitTextToSize(text, cellW - 4)
-          const lineH = 3.2
-          const totalH = (lines as string[]).length * lineH
-          const textY = y + (cellH - totalH) / 2 + lineH
-          ;(lines as string[]).forEach((line, li) => {
-            doc.text(line, x + cellW / 2, textY + li * lineH, { align: 'center' })
-          })
-        }
-      }
-
-      doc.setDrawColor(200, 200, 200)
-      doc.rect(x, y, cellW, cellH)
-      doc.setTextColor(0, 0, 0)
-    }
-  }
-
-  // Footer
-  doc.setFontSize(8)
-  doc.setTextColor(170, 170, 170)
-  doc.text('conferencebingo.vercel.app', pageW / 2, pageH - 10, { align: 'center' })
-
-  const prefix = mode === 'conference'
-    ? (preset !== 'generic' ? preset : 'conference')
-    : 'number'
-  doc.save(`bingo-${prefix}-${seed}.pdf`)
 }

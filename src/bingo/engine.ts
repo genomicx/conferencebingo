@@ -127,10 +127,10 @@ export function saveCheckedState(mode: BingoMode, preset: string, seed: string, 
 
 export function loadCheckedState(mode: BingoMode, preset: string, seed: string): Set<number> {
   if (!seed) return new Set()
-  const saved = localStorage.getItem(storageKey(mode, preset, seed))
-  if (!saved) return new Set()
   try {
-    return new Set(JSON.parse(saved) as number[])
+    const saved = localStorage.getItem(storageKey(mode, preset, seed))
+    if (!saved) return new Set()
+    return new Set((JSON.parse(saved) as number[]).filter(i => Number.isInteger(i) && i >= 0 && i < 25 && i !== 12))
   } catch {
     return new Set()
   }

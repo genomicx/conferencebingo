@@ -21,7 +21,7 @@ export function About() {
         <h2>Features</h2>
         <ul>
           <li>Randomised 5×5 bingo cards from preset word lists</li>
-          <li>Shareable cards via seed-based URL — same seed = same card</li>
+          <li>Shareable cards via seed-based URL — same list and code give the same card</li>
           <li>Custom word lists — add your own conference's jargon</li>
           <li>Interactive play — click squares as you hear phrases</li>
           <li>PNG and PDF export for printing or sharing</li>
@@ -32,21 +32,20 @@ export function About() {
       <section>
         <h2>How to play</h2>
         <p>
-          Choose a preset (or enter your own buzzwords), hit Generate, and share the URL with
+          Choose a preset (or enter your own buzzwords), then choose Copy link to share the card with
           your fellow attendees. As you sit through talks, click squares when you hear the
           phrase. Complete a row, column, or diagonal to get BINGO!
         </p>
         <p>
-          The seed in the URL lets anyone regenerate the exact same card. Type in a custom
-          seed to give everyone at a session the same card, or leave it random for unique
-          cards per person.
+          A shared link includes the card code and the full custom list if you used one.
+          Your marks stay on this device. Choose New random card to play another layout.
         </p>
       </section>
 
       <section>
         <h2>Technology</h2>
         <ul>
-          <li><strong>html2canvas</strong> — card-to-image rendering for PNG export</li>
+          <li><strong>Canvas</strong> — card-to-image rendering for PNG export</li>
           <li><strong>jsPDF</strong> — PDF generation</li>
           <li><strong>React + Vite</strong> — frontend framework</li>
           <li><strong>Cloudflare Pages</strong> — global CDN hosting</li>

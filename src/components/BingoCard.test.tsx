@@ -17,13 +17,12 @@ describe('BingoCard', () => {
       />,
     )
     // The grid itself
-    const grid = screen.getByRole('grid')
+    const grid = screen.getByRole('group')
     expect(grid).toBeInTheDocument()
-    // 24 buttons + 1 free-space gridcell
+    // 24 playable buttons and a fixed free square
     const buttons = screen.getAllByRole('button')
     expect(buttons).toHaveLength(24)
-    const gridCells = screen.getAllByRole('gridcell')
-    expect(gridCells).toHaveLength(1) // FREE space
+    expect(screen.getByText('FREE')).toBeInTheDocument()
   })
 
   it('marks a cell as pressed when clicked', () => {
@@ -65,7 +64,7 @@ describe('BingoCard', () => {
         onToggleCell={vi.fn()}
       />,
     )
-    expect(screen.getByRole('alert')).toHaveTextContent('BINGO!')
+    expect(screen.getByRole('alert')).toHaveTextContent('Bingo!')
   })
 
   it('does not show BINGO banner when no winning line', () => {

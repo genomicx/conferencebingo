@@ -1,397 +1,225 @@
-import { useState, useEffect, useRef } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import toast from 'react-hot-toast'
 import { BingoCard } from '../components/BingoCard'
 import { PresetSelector } from '../components/PresetSelector'
-import { ShareButton } from '../components/ShareButton'
+import { ShareButton, copy } from '../components/ShareButton'
+import { Souvenirs } from '../components/Souvenirs'
+import { PRESETS } from '../bingo/presets'
 import {
-  generateConferenceCard,
-  generateNumberCard,
-  generateRandomSeed,
-  saveCheckedState,
-  loadCheckedState,
-  clearCheckedState,
-  type BingoMode,
+  generateConferenceCard, generateNumberCard, generateRandomSeed, SEED_WORDS,
+  saveCheckedState, loadCheckedState, type BingoMode,
 } from '../bingo/engine'
-import { exportPNG, exportPDF } from '../bingo/export'
+import { download } from '../bingo/export'
+
+interface Settings {
+  mode: BingoMode
+  preset: string
+  seed: string
+  custom?: string[]
+}
+
+function phrases(text: string) {
+  return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+}
+
+function readSettings(): Settings {
+  const params = new URLSearchParams(location.search)
+  const preset = params.get('preset') || 'generic'
+  const items = phrases(new URLSearchParams(location.hash.slice(1)).get('phrases') || '')
+  return {
+    mode: params.get('mode') === 'number' ? 'number' : 'conference',
+    preset: Object.prototype.hasOwnProperty.call(PRESETS, preset) ? preset : 'generic',
+    seed: params.get('seed')?.trim().toUpperCase() || generateRandomSeed(),
+    custom: items.length >= 24 ? items : undefined,
+  }
+}
+
+function writeSettings({ mode, preset, seed, custom }: Settings) {
+  const url = new URL(location.href)
+  url.searchParams.set('mode', mode)
+  url.searchParams.set('seed', seed)
+  if (mode === 'conference' && preset !== 'generic') url.searchParams.set('preset', preset)
+  else url.searchParams.delete('preset')
+  if (mode === 'conference' && custom) url.hash = 'phrases=' + encodeURIComponent(custom.join('\n'))
+  else if (url.hash.startsWith('#phrases=')) url.hash = ''
+  history.replaceState(history.state, '', url)
+}
+
+function storageList({mode, preset, custom}: Settings) {
+  if (mode === 'number') return 'generic'
+  return custom ? 'custom-' + JSON.stringify(custom) : preset
+}
+
+function load(settings: Settings) {
+  return loadCheckedState(settings.mode, storageList(settings), settings.seed)
+}
 
 export function BingoPage() {
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [settings, setSettings] = useState(readSettings)
+  const { mode, preset, seed, custom } = settings
+  const [incomplete, setIncomplete] = useState(() => location.hash.startsWith('#phrases=') && !custom)
+  const [seedInput, setSeedInput] = useState(seed)
+  const [checkedCells, setChecked] = useState(() => load(settings))
+  const [text, setText] = useState(custom?.join('\n') || '')
+  const [status, setStatus] = useState('')
+  const [exporting, setExporting] = useState(false)
+  const [open, setOpen] = useState(() => !matchMedia('(max-width: 800px)').matches)
+  const editor = useRef<HTMLDetailsElement>(null)
+  const file = useRef<HTMLInputElement>(null)
+  const title = mode === 'number' ? 'Number Bingo' : custom ? 'Custom conference' : PRESETS[preset].name
+  const items = mode === 'number' ? generateNumberCard(seed) : generateConferenceCard(seed, preset, custom)!
 
-  const [mode, setMode] = useState<BingoMode>('conference')
-  const [preset, setPreset] = useState('generic')
-  const [seed, setSeed] = useState('')
-  const [seedInput, setSeedInput] = useState('')
-  const [items, setItems] = useState<(string | number)[]>([])
-  const [checkedCells, setCheckedCells] = useState<Set<number>>(new Set())
-  const [cardVisible, setCardVisible] = useState(false)
-  const [customItems, setCustomItems] = useState<string[] | null>(null)
-  const [customText, setCustomText] = useState('')
-  const [customStatus, setCustomStatus] = useState<{ type: 'warning' | 'info'; message: string } | null>(null)
-  const [customOpen, setCustomOpen] = useState(false)
-  const [pngExporting, setPngExporting] = useState(false)
-
-  const cardRef = useRef<HTMLDivElement>(null)
-
-  // Load from URL on mount
   useEffect(() => {
-    const urlSeed = searchParams.get('seed')
-    const urlMode = searchParams.get('mode') as BingoMode | null
-    const urlPreset = searchParams.get('preset')
+    if (!incomplete) writeSettings(settings)
+  }, [settings, incomplete])
 
-    const resolvedMode: BingoMode = urlMode === 'number' ? 'number' : 'conference'
-    const resolvedPreset = urlPreset ?? 'generic'
-
-    setMode(resolvedMode)
-    setPreset(resolvedPreset)
-
-    if (urlSeed) {
-      setSeedInput(urlSeed)
-      generateCard(urlSeed, resolvedMode, resolvedPreset, null, false)
+  useEffect(() => {
+    function restore() {
+      const next = readSettings()
+      setIncomplete(location.hash.startsWith('#phrases=') && !next.custom)
+      setSettings(next)
+      setSeedInput(next.seed)
+      setChecked(load(next))
+      setText(next.custom?.join('\n') || '')
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    window.addEventListener('hashchange', restore)
+    return () => window.removeEventListener('hashchange', restore)
   }, [])
 
-  function generateCard(
-    rawSeed: string,
-    cardMode: BingoMode,
-    cardPreset: string,
-    custom: string[] | null,
-    fresh: boolean,
-  ) {
-    const resolvedSeed = rawSeed.trim().toUpperCase() || generateRandomSeed()
-    setSeedInput(resolvedSeed)
-    setSeed(resolvedSeed)
-
-    let newItems: (string | number)[] | null
-    if (cardMode === 'conference') {
-      newItems = generateConferenceCard(resolvedSeed, cardPreset, custom ?? undefined)
-      if (!newItems) {
-        setCustomStatus({ type: 'warning', message: 'Need at least 24 items.' })
-        return
-      }
-    } else {
-      newItems = generateNumberCard(resolvedSeed)
-    }
-
-    const newChecked = fresh
-      ? new Set<number>()
-      : loadCheckedState(cardMode, cardPreset, resolvedSeed)
-
-    if (fresh) {
-      clearCheckedState(cardMode, cardPreset, resolvedSeed)
-    }
-
-    setItems(newItems)
-    setCheckedCells(newChecked)
-    setCardVisible(true)
-
-    // Update URL
-    const params: Record<string, string> = { seed: resolvedSeed, mode: cardMode }
-    if (cardMode === 'conference' && cardPreset !== 'generic') {
-      params['preset'] = cardPreset
-    }
-    setSearchParams(params, { replace: true })
+  function change(patch: Partial<Settings>) {
+    setIncomplete(false)
+    const next = { ...settings, ...patch }
+    setSettings(next)
+    setSeedInput(next.seed)
+    setChecked(load(next))
   }
 
-  function handleToggleCell(index: number) {
-    setCheckedCells((prev) => {
-      const next = new Set(prev)
-      if (next.has(index)) {
-        next.delete(index)
-      } else {
-        next.add(index)
-      }
-      saveCheckedState(mode, preset, seed, next)
-      return next
-    })
+  function randomCard() {
+    const choices = SEED_WORDS.filter(word => word !== seed)
+    let next: string
+    do {
+      next = choices.splice(Math.floor(Math.random() * choices.length), 1)[0]
+    } while (choices.length && load({ ...settings, seed: next }).size)
+    change({ seed: next })
   }
 
-  function handleGenerate() {
-    generateCard(seedInput, mode, preset, customItems, false)
-  }
-
-  function handleRandom() {
-    const newSeed = generateRandomSeed()
-    setSeedInput(newSeed)
-    generateCard(newSeed, mode, preset, customItems, true)
-  }
-
-  function handleModeChange(newMode: BingoMode) {
-    setMode(newMode)
-    setCardVisible(false)
-  }
-
-  function handlePresetChange(newPreset: string) {
-    setPreset(newPreset)
-    setCustomItems(null)
-    setCustomText('')
-    setCustomStatus(null)
-    setCardVisible(false)
-  }
-
-  function handleUseCustom() {
-    const lines = customText
-      .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0)
-    if (lines.length < 24) {
-      setCustomStatus({ type: 'warning', message: `Need at least 24 items. Found ${lines.length}.` })
-      return
-    }
-    setCustomItems(lines)
-    setCustomStatus({ type: 'info', message: `Loaded ${lines.length} custom items. Generate a card to use them.` })
-  }
-
-  function handleResetCustom() {
-    setCustomItems(null)
-    setCustomText('')
-    setCustomStatus(null)
-  }
-
-  function handleFileUpload(file: File) {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      const text = e.target?.result as string
-      setCustomText(text)
-      const lines = text
-        .split('\n')
-        .map((l) => l.trim())
-        .filter((l) => l.length > 0)
-      if (lines.length < 24) {
-        setCustomStatus({ type: 'warning', message: `Need at least 24 items. Found ${lines.length}.` })
-        return
-      }
-      setCustomItems(lines)
-      setCustomStatus({ type: 'info', message: `Loaded ${lines.length} custom items. Generate a card to use them.` })
-    }
-    reader.readAsText(file)
-  }
-
-  function handleReset() {
-    const cleared = new Set<number>()
-    setCheckedCells(cleared)
-    saveCheckedState(mode, preset, seed, cleared)
-  }
-
-  function handleNewCard() {
-    const newSeed = generateRandomSeed()
-    setSeedInput(newSeed)
-    generateCard(newSeed, mode, preset, customItems, true)
-  }
-
-  async function handleExportPNG() {
-    if (!cardRef.current) return
-    setPngExporting(true)
+  function mark(next: Set<number>) {
+    setChecked(next)
     try {
-      await exportPNG(cardRef.current, seed, mode, preset)
-    } finally {
-      setPngExporting(false)
+      saveCheckedState(mode, storageList(settings), seed, next)
+    } catch {
+      toast.error('Marks could not be saved on this device.')
     }
   }
 
-  async function handleExportPDF() {
-    await exportPDF(items, checkedCells, seed, mode, preset)
+  function chooseList(id: string, list?: string[]) {
+    change({ preset: id, custom: list })
+    setStatus(list ? list.length + ' phrases in use.' : '')
+    if (editor.current) editor.current.open = false
   }
 
-  function handleDrop(e: React.DragEvent) {
-    e.preventDefault()
-    if (e.dataTransfer.files.length) handleFileUpload(e.dataTransfer.files[0])
+  async function readFile(input?: File) {
+    if (!input) return
+    try {
+      if (!/\.txt$/i.test(input.name)) throw new Error()
+      setText(await input.text())
+      setStatus('Check the list, then choose Use phrases.')
+    } catch {
+      setStatus('Choose a readable .txt file or paste your phrases.')
+    }
+  }
+
+  async function save(format: 'png' | 'pdf') {
+    setExporting(true)
+    try {
+      await download(format, { mode, preset: custom ? 'custom' : preset, seed, items, checkedCells }, title)
+    } catch {
+      toast.error('Download unavailable. Choose Print to save a PDF.')
+    } finally {
+      setExporting(false)
+    }
   }
 
   return (
-    <div className="bingo-page">
-      {/* Hero */}
-      <div className="hero-compact">
-        <h1>
-          Conference <span className="gx-accent">Bingo</span>
-        </h1>
-        <p>
-          Generate shareable bingo cards for your next conference. Click squares to mark them,
-          detect winning lines, and export to PDF.
-        </p>
-      </div>
-
-      {/* Mode Tabs */}
-      <div className="mode-tabs" role="tablist">
-        {(['conference', 'number'] as BingoMode[]).map((m) => (
-          <button
-            key={m}
-            role="tab"
-            aria-selected={mode === m}
-            className={`mode-tab${mode === m ? ' active' : ''}`}
-            onClick={() => handleModeChange(m)}
-          >
-            {m === 'conference' ? 'Conference Bingo' : 'Number Bingo'}
-          </button>
-        ))}
-      </div>
-
-      {/* Settings Panel */}
-      <div className="settings-panel">
-        <div className="seed-row">
-          <input
-            type="text"
-            className="gx-input"
-            placeholder="Enter seed code or leave blank for random"
-            maxLength={20}
-            autoComplete="off"
-            spellCheck={false}
-            value={seedInput}
-            onChange={(e) => setSeedInput(e.target.value.toUpperCase())}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleGenerate() }}
-            aria-label="Seed code"
-          />
-          <button className="gx-btn gx-btn-primary" onClick={handleGenerate}>
-            Generate
-          </button>
-          <button className="gx-btn gx-btn-secondary" onClick={handleRandom}>
-            Random
-          </button>
-        </div>
-
-        {/* Conference-only options */}
-        {mode === 'conference' && (
-          <div className="custom-section">
-            <PresetSelector value={preset} onChange={handlePresetChange} />
-
-            <button
-              className={`custom-toggle-btn${customOpen ? ' open' : ''}`}
-              onClick={() => setCustomOpen((o) => !o)}
-              aria-expanded={customOpen}
-            >
-              <span className="arrow">{customOpen ? '▼' : '▶'}</span> Custom Items
+    <div className="game">
+      <aside>
+        <Souvenirs />
+        <details id="settings" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
+          <summary>Card settings</summary>
+          <fieldset id="controls">
+            <div className="mode-tabs">
+              {(['conference', 'number'] as const).map(value => (
+                <button key={value} className="mode-tab" data-mode={value} aria-pressed={mode === value}
+                  onClick={() => change({ mode: value })}>{value === 'conference' ? 'Conference' : 'Numbers'}</button>
+              ))}
+            </div>
+            <div id="custom-section" hidden={mode === 'number'}>
+              <PresetSelector value={custom ? 'custom' : preset} onChange={id => chooseList(id)} />
+              <details id="custom-body" ref={editor}>
+                <summary>Custom phrases</summary>
+                <label htmlFor="custom-textarea">Enter at least 24 phrases, one per line.</label>
+                <textarea id="custom-textarea" rows={5} value={text} onChange={e => { setText(e.target.value); setStatus('') }} />
+                <button id="custom-drop" onClick={() => file.current?.click()}
+                  onDragOver={e => e.preventDefault()}
+                  onDrop={e => { e.preventDefault(); readFile(e.dataTransfer.files[0]) }}>
+                  Drop or choose a .txt file
+                </button>
+                <input type="file" id="custom-file-input" accept=".txt" hidden ref={file}
+                  onChange={e => { readFile(e.target.files?.[0]); e.target.value = '' }} />
+                <p>Anyone with the link can read the full list.</p>
+                <div id="custom-status" role="status">{status}</div>
+                <div className="row">
+                  <button id="use-custom-btn" onClick={() => {
+                    const list = phrases(text)
+                    if (list.length < 24) setStatus(`Found ${list.length} phrases. Add at least ${24 - list.length} more.`)
+                    else chooseList(preset, list)
+                  }}>Use phrases</button>
+                  <button id="reset-custom-btn" onClick={() => chooseList(preset)}>Use preset</button>
+                </div>
+              </details>
+            </div>
+            <form className="row" onSubmit={e => {
+              e.preventDefault()
+              change({ seed: seedInput.trim().toUpperCase() || generateRandomSeed() })
+            }}>
+              <label htmlFor="seed-input">Card code</label>
+              <input id="seed-input" value={seedInput} onChange={e => setSeedInput(e.target.value)}
+                aria-describedby="code-help" maxLength={20} autoComplete="off" spellCheck={false} placeholder="Random" />
+              <button id="generate-btn">Apply</button>
+            </form>
+            <p id="code-help">Use the same code and list to play the same card. Marks stay on this device.</p>
+            <button id="new-card-btn" className="primary" onClick={randomCard}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-4-4 4 4-4 4"/></svg>
+              New random card
             </button>
-
-            {customOpen && (
-              <div className="custom-body open">
-                <div
-                  className="file-drop"
-                  role="button"
-                  tabIndex={0}
-                  aria-label="Drop a text file or click to upload"
-                  onDrop={handleDrop}
-                  onDragOver={(e) => e.preventDefault()}
-                  onClick={() => document.getElementById('custom-file-input')?.click()}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      document.getElementById('custom-file-input')?.click()
-                    }
-                  }}
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="17 8 12 3 7 8" />
-                    <line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
-                  <div>Drop a .txt file here or click to upload</div>
-                  <div style={{ fontSize: '0.75rem', marginTop: '4px', opacity: 0.7 }}>
-                    One item per line, at least 24 items
-                  </div>
-                </div>
-                <input
-                  type="file"
-                  id="custom-file-input"
-                  accept=".txt"
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    if (e.target.files?.length) handleFileUpload(e.target.files[0])
-                  }}
-                />
-                <textarea
-                  className="custom-textarea"
-                  placeholder="Or paste your items here, one per line..."
-                  value={customText}
-                  onChange={(e) => setCustomText(e.target.value)}
-                  aria-label="Custom bingo items"
-                />
-                <div className="custom-btn-row">
-                  <button className="gx-btn gx-btn-primary gx-btn-sm" onClick={handleUseCustom}>
-                    Use Custom Items
-                  </button>
-                  <button className="gx-btn gx-btn-secondary gx-btn-sm" onClick={handleResetCustom}>
-                    Reset to Defaults
-                  </button>
-                </div>
-                {customStatus && (
-                  <div className={`alert alert-${customStatus.type}`} role="status">
-                    <span>{customStatus.message}</span>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Bingo Card */}
-      {cardVisible && items.length > 0 && (
-        <div className="card-section">
-          <div ref={cardRef} className="card-ref">
-            <BingoCard
-              items={items}
-              checkedCells={checkedCells}
-              mode={mode}
-              onToggleCell={handleToggleCell}
-            />
-          </div>
-
-          {/* Status bar */}
-          <div className="status-bar">
-            <div
-              className="seed-display"
-              title="Click to copy seed"
-              role="button"
-              tabIndex={0}
-              aria-label={`Seed: ${seed}. Click to copy.`}
-              onClick={() => {
-                navigator.clipboard.writeText(seed)
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') navigator.clipboard.writeText(seed)
-              }}
-            >
-              <span className="seed-label">Seed:</span>
-              <span className="seed-code">{seed}</span>
-            </div>
-            <ShareButton seed={seed} mode={mode} preset={preset} />
-          </div>
-
-          {/* Action buttons */}
-          <div className="action-row">
-            <div className="action-group">
-              <button className="gx-btn gx-btn-primary" onClick={handleExportPDF}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '4px', verticalAlign: '-2px' }} aria-hidden="true">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1="12" y1="15" x2="12" y2="3" />
-                </svg>
-                Export PDF
-              </button>
-              <button
-                className="gx-btn gx-btn-primary"
-                onClick={handleExportPNG}
-                disabled={pngExporting}
-                aria-busy={pngExporting}
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '4px', verticalAlign: '-2px' }} aria-hidden="true">
-                  <rect x="3" y="3" width="18" height="18" rx="2" />
-                  <circle cx="8.5" cy="8.5" r="1.5" />
-                  <path d="m21 15-5-5L5 21" />
-                </svg>
-                {pngExporting ? 'Exporting...' : 'Export PNG'}
-              </button>
-            </div>
-            <div className="action-group">
-              <button className="gx-btn gx-btn-secondary" onClick={handleReset}>
-                Reset Card
-              </button>
-              <button className="gx-btn gx-btn-secondary" onClick={handleNewCard}>
-                New Card
-              </button>
-            </div>
-          </div>
+          </fieldset>
+        </details>
+        <p className="instructions">Tap a square to mark or unmark it. Five across, down or diagonally wins. The centre is free.</p>
+      </aside>
+      <section aria-labelledby="card-name">
+        {incomplete && <p role="alert">The custom link is incomplete. Ask for the full link or choose a new card in Card settings.</p>}
+        <div hidden={incomplete}>
+        <div className="row heading">
+          <h2 id="card-name">{title}</h2>
+          <button id="seed-display" title="Copy card code" onClick={() => copy(seed, 'code')}>
+            <span id="seed-code">{seed}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V3H3v13h2"/></svg>
+          </button>
         </div>
-      )}
+        <BingoCard items={items} mode={mode} checkedCells={checkedCells} onToggleCell={i => {
+          const next = new Set(checkedCells)
+          if (next.has(i)) next.delete(i)
+          else next.add(i)
+          mark(next)
+        }} onReset={() => { if (confirm('Clear all marks on this card?')) mark(new Set()) }} />
+        <div className="row actions">
+          <ShareButton />
+          <button id="print-btn" onClick={() => window.print()}>Print</button>
+          <button id="export-pdf-btn" disabled={exporting} onClick={() => save('pdf')}>PDF</button>
+          <button id="export-png-btn" disabled={exporting} onClick={() => save('png')}>PNG</button>
+        </div>
+        </div>
+      </section>
     </div>
   )
 }
