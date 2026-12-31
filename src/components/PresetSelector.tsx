@@ -10,7 +10,7 @@ export function PresetSelector({ value, onChange, disabled }: PresetSelectorProp
   return (
     <div className="preset-row">
       <label htmlFor="preset-select" className="preset-label">
-        Conference
+        Phrase list
       </label>
       <select
         id="preset-select"

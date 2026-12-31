@@ -1,10 +1,11 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { APP_VERSION } from '../lib/version'
 
 export function About({ card = '/' }: { card?: string }) {
+  const { state } = useLocation()
   return (
     <div className="about-page">
-      <Link to={card}>Back to your card</Link>
+      <Link to={card} state={state}>Back to your card</Link>
       <h2>About Conference Bingo</h2>
       <section>
         <h3>How to play</h3>
@@ -62,7 +63,7 @@ export function About({ card = '/' }: { card?: string }) {
         </div>
       </section>
 
-      <Link to={card}>Back to your card</Link>
+      <Link to={card} state={state}>Back to your card</Link>
     </div>
   )
 }

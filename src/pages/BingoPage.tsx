@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { BingoCard } from '../components/BingoCard'
 import { PresetSelector } from '../components/PresetSelector'
@@ -29,7 +29,16 @@ interface BingoPageProps {
 
 export function BingoPage({ draft, setDraft }: BingoPageProps) {
   const navigate = useNavigate()
-  const [initial] = useState(() => readSettings())
+  const { state } = useLocation()
+  // A history entry survives reload and About, but is never copied into a shared number link.
+  const [initial] = useState(() => {
+    const result = readSettings()
+    if (result.settings.mode === 'number' && !result.error && state?.conference) {
+      const { preset, custom } = state.conference
+      return { ...result, settings: { ...result.settings, preset, custom } as Settings }
+    }
+    return result
+  })
   const [settings, setSettings] = useState(initial.settings)
   const [error, setError] = useState(initial.error)
   const [previous, setPrevious] = useState<Settings>()
@@ -41,6 +50,7 @@ export function BingoPage({ draft, setDraft }: BingoPageProps) {
   const [checkedCells, setChecked] = useState(() => load(settings))
   const text = draft ?? custom?.join('\n') ?? ''
   const [status, setStatus] = useState('')
+  const [exportError, setExportError] = useState('')
   const [exporting, setExporting] = useState(false)
   const [open, setOpen] = useState(() => !matchMedia('(max-width: 800px)').matches)
   const editor = useRef<HTMLDetailsElement>(null)
@@ -56,7 +66,10 @@ export function BingoPage({ draft, setDraft }: BingoPageProps) {
   useEffect(() => {
     if (!error) {
       const path = cardPath(settings)
-      if (path !== location.pathname + location.search + location.hash) navigate(path, { replace: true })
+      if (path !== location.pathname + location.search + location.hash) {
+        const conference = settings.mode === 'number' ? { preset: settings.preset, custom: settings.custom } : undefined
+        navigate(path, { replace: true, state: conference ? { conference } : null })
+      }
     }
   }, [settings, error, navigate])
 
@@ -64,6 +77,7 @@ export function BingoPage({ draft, setDraft }: BingoPageProps) {
     function restore() {
       const { settings: next, error: issue } = readSettings()
       setError(issue)
+      setExportError('')
       setPrevious(undefined)
       setConfirmation('')
       setDuplicates(undefined)
@@ -80,6 +94,7 @@ export function BingoPage({ draft, setDraft }: BingoPageProps) {
   function change(patch: Partial<Settings>) {
     setError('')
     setPrevious(undefined)
+    setExportError('')
     setConfirmation('')
     const next = { ...settings, ...patch }
     setSettings(next)
@@ -150,11 +165,12 @@ export function BingoPage({ draft, setDraft }: BingoPageProps) {
   }
 
   async function save(format: 'png' | 'pdf') {
+    setExportError('')
     setExporting(true)
     try {
-      await download(format, { mode, preset: custom ? 'custom' : preset, seed, items, checkedCells }, title)
+      await download(format, { mode, preset: custom ? 'custom' : preset, seed, items, checkedCells }, title, mode === 'conference' ? custom : undefined)
     } catch (cause) {
-      toast.error(cause instanceof RangeError ? cause.message : 'Download unavailable. Choose Print to save a PDF.', { duration: 6500 })
+      setExportError(cause instanceof RangeError ? cause.message : 'Download unavailable. Choose Print to save a PDF.')
     } finally {
       setExporting(false)
     }
@@ -206,9 +222,11 @@ export function BingoPage({ draft, setDraft }: BingoPageProps) {
               <label htmlFor="seed-input">Card code</label>
               <input id="seed-input" value={seedInput} onChange={e => setSeedInput(e.target.value)}
                 aria-describedby="code-help" maxLength={20} autoComplete="off" spellCheck={false} placeholder="Random" />
-              <button id="generate-btn">Apply</button>
+              <button id="generate-btn">Apply code</button>
             </form>
-            <p id="code-help">Open a layout for this list.</p>
+            <p id="code-help" role="status">{seedInput.trim().toUpperCase() === seed
+              ? 'Open a layout for this list.'
+              : `Not applied. This card and its link still use ${seed}.`}</p>
             <button id="new-card-btn" className="primary" onClick={randomCard}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-4-4 4 4-4 4"/></svg>
               New random card
@@ -233,11 +251,15 @@ export function BingoPage({ draft, setDraft }: BingoPageProps) {
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V3H3v13h2"/></svg>
             </button>
           </div>
+          <p className="quick-rule">Tap to mark. Five in a row wins.</p>
           {confirmation && <p className="card-note" role="status">{confirmation}</p>}
           {longLines.length > 0 && <p className="card-note" role="status">
             {longLines.length === 1 ? 'A long phrase' : 'Long phrases'} on {longLines.length === 1 ? 'line' : 'lines'} {longLines.join(', ')} may span multiple printed pages.
             Shorten them in Custom phrases for a one-page card.
           </p>}
+          <button className="skip-grid" onClick={() => document.getElementById('share-btn')?.focus()}>
+            Skip to sharing and printing
+          </button>
           <BingoCard items={items} mode={mode} checkedCells={checkedCells} onToggleCell={i => {
             const next = new Set(checkedCells)
             if (next.has(i)) next.delete(i)
@@ -250,6 +272,7 @@ export function BingoPage({ draft, setDraft }: BingoPageProps) {
             <button id="export-pdf-btn" disabled={exporting} onClick={() => save('pdf')}>PDF</button>
             <button id="export-png-btn" disabled={exporting} onClick={() => save('png')}>PNG</button>
           </div>
+          {exportError && <p role="alert" className="card-note">{exportError}</p>}
           <p className="card-note">Use the code with the same list. Copy link shares the {custom && mode === 'conference' ? 'full custom list' : 'list'} and code without your marks.</p>
         </div>
       </section>

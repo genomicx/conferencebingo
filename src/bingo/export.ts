@@ -1,7 +1,7 @@
 import type { CardState } from './engine'
 
 // Draw at print resolution, independent of device width, theme and list view.
-function drawCard({ items: cardItems, mode: currentMode, seed: currentSeed, checkedCells }: CardState, title: string) {
+function drawCard({ items: cardItems, mode: currentMode, seed: currentSeed, checkedCells }: CardState, title: string, custom?: string[]) {
   const canvas = document.createElement('canvas');
   canvas.width = 2000;
   canvas.height = 2400;
@@ -47,15 +47,26 @@ function drawCard({ items: cardItems, mode: currentMode, seed: currentSeed, chec
       for (const word of String(item).split(/\s+/)) {
         const last = lines.length - 1;
         const next = (lines[last] + ' ' + word).trim();
-        if (ctx.measureText(next).width <= 334) lines[last] = next;
-        else if (lines[last]) lines.push(word);
-        else lines[last] = word;
+        if (ctx.measureText(next).width <= 334) {
+          lines[last] = next;
+          continue;
+        }
+        if (lines[last]) lines.push('');
+        // Only break a token when it cannot fit a fresh line.
+        for (const character of word) {
+          const n = lines.length - 1;
+          if (ctx.measureText(lines[n] + character).width > 334) lines.push(character);
+          else lines[n] += character;
+        }
+        if (lines.length * size * 1.2 > 290) break;
       }
       if (lines.length * size * 1.2 <= 290 && lines.every(l => ctx.measureText(l).width <= 334)) break;
       size -= 2;
     } while (size >= 20);
     if (size < 20) {
-      throw new RangeError(`Shorten “${String(item).slice(0, 30)}…” in Custom phrases (row ${Math.floor(i / 5) + 1}, column ${i % 5 + 1}) before downloading.`)
+      const line = custom?.indexOf(String(item)) ?? -1;
+      const source = line >= 0 ? `on line ${line + 1} of the applied list` : 'in Custom phrases';
+      throw new RangeError(`Shorten “${String(item).slice(0, 30)}…” ${source} before downloading.`)
     }
     lines.forEach((line, n) => ctx.fillText(line, x + 185,
       y + 180 + (n - (lines.length - 1) / 2) * size * 1.2, 334));
@@ -65,11 +76,11 @@ function drawCard({ items: cardItems, mode: currentMode, seed: currentSeed, chec
   return canvas;
 }
 
-export async function download(format: 'png' | 'pdf', card: CardState, title: string) {
+export async function download(format: 'png' | 'pdf', card: CardState, title: string, custom?: string[]) {
   const prefix = card.mode === 'number' ? 'number' : card.preset === 'generic' ? 'conference' : card.preset
   const name = 'bingo-' + prefix + '-' + card.seed + '.' + format
   await document.fonts.ready
-  const canvas = drawCard(card, title)
+  const canvas = drawCard(card, title, custom)
   if (format === 'png') {
     const link = document.createElement('a')
     link.download = name

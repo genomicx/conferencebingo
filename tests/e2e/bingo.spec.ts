@@ -9,7 +9,7 @@ test.describe('Conference Bingo e2e — card generation and interaction', () => 
     await expect(page.getByRole('button', { name: /^numbers$/i })).toBeVisible()
 
     // Generate and Random buttons
-    await expect(page.getByRole('button', { name: /^apply$/i })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^apply code$/i })).toBeVisible()
     await expect(page.getByRole('button', { name: /random/i })).toBeVisible()
   })
 
@@ -65,6 +65,12 @@ test('AMR Genomes 2026 fits a phone and remembers a winning diagonal', async ({ 
   await expect(page.getByRole('heading', { name: 'AMR Genomes 2026' })).toBeVisible()
   const cells = page.locator('.bingo-cell')
   await expect(cells.first()).toContainText('Horizontal gene transfer')
+  await expect(cells.nth(1)).toHaveText('Age-sex heterogeneity mentioned')
+  await expect(cells.nth(1)).toHaveAccessibleName('Age-sex heterogeneity mentioned')
+  await page.locator('#seed-display').focus()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#share-btn')).toBeFocused()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   for (const i of [0, 6, 18, 24]) await cells.nth(i).click()
   await expect(page.getByRole('alert')).toContainText('Bingo!')
@@ -113,6 +119,10 @@ test('custom editing keeps the draft code and About restores the full custom lin
   await page.fill('#seed-input', 'PEACH')
   await page.selectOption('#preset-select', 'amr2026')
   await expect(page.locator('#seed-input')).toHaveValue('PEACH')
+  await expect(page.locator('#code-help')).toContainText('still use BADGE')
+  await page.click('#generate-btn')
+  await expect(page.locator('#seed-code')).toHaveText('PEACH')
+  await expect(page.locator('#code-help')).not.toContainText('Not applied')
   await page.click('#custom-body summary')
   const lines = Array.from({length: 24}, (_, i) => 'Phrase ' + i)
   await page.fill('textarea', [...lines, 'phrase 0'].join('\n'))
@@ -156,7 +166,7 @@ test('unknown lists wait for an explicit choice and long phrases get actionable 
   await page.click('#use-custom-btn')
   await expect(page.getByText(/line 6 may span multiple printed pages/)).toBeVisible()
   await page.click('#export-pdf-btn')
-  await expect(page.getByText(/Shorten “Talk 5/)).toBeVisible()
+  await expect(page.getByText(/Shorten “Talk 5/)).toContainText('line 6')
 })
 
 test('About keeps unsaved phrases private and the list keeps the win in view', async ({ page }) => {
@@ -173,4 +183,59 @@ test('About keeps unsaved phrases private and the list keeps the win in view', a
   for (const i of [20,21,22,23,24]) await page.locator('.bingo-cell').nth(i).click()
   await expect(page.getByRole('alert')).toBeInViewport()
   await expect(page.locator('#view-btn')).toBeInViewport()
+})
+
+test('the previous phrase list stays with the tab and out of shared number links', async ({ page, browser }) => {
+  await page.goto('/?preset=amr2026&seed=BADGE')
+  await page.click('[data-mode=number]')
+  await page.reload()
+  await page.click('[data-mode=conference]')
+  await expect(page.locator('#card-name')).toHaveText('AMR Genomes 2026')
+  await page.click('#custom-body summary')
+  const phrases = Array.from({length: 24}, (_, i) => 'Presentation ' + i).join('\n')
+  await page.fill('textarea', phrases)
+  await page.click('#use-custom-btn')
+  await page.click('[data-mode=number]')
+  await expect(page).toHaveURL(/mode=number/)
+  expect(page.url()).not.toMatch(/preset|custom|phrases|#/)
+  const guest = await browser.newPage()
+  await guest.goto(page.url())
+  await guest.click('[data-mode=conference]')
+  await expect(guest.locator('#card-name')).toHaveText('Generic Conference')
+  await guest.close()
+  await page.reload()
+  await page.click('a[href="/about"]')
+  await page.getByText('Back to your card').first().click()
+  await page.click('[data-mode=conference]')
+  await expect(page.locator('#card-name')).toHaveText('Custom conference')
+  await expect(page.locator('textarea')).toHaveValue(phrases)
+})
+
+test('enlarged phone text keeps icons and provides coordinates without hiding the grid option', async ({ page }) => {
+  await page.setViewportSize({width:320,height:740})
+  await page.goto('/?seed=BADGE&preset=amr2026')
+  await expect(page.locator('.quick-rule')).toBeInViewport()
+  await expect(page.locator('.science .annotation').first()).toBeHidden()
+  for (const size of [150,200]) {
+    await page.addStyleTag({content:'html{font-size:'+size+'% !important}'})
+    for (const icon of await page.locator('.gx-theme-btn svg').all()) await expect(icon).toBeVisible()
+    await expect(page.locator('.position-label').first()).toHaveText('B1')
+    await expect(page.locator('.position-label').last()).toHaveText('O5')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  }
+  await page.click('#view-btn')
+  await expect(page.locator('.bingo-header-cell').first()).toBeVisible()
+})
+
+test('unbroken custom terms wrap in both downloads', async ({ page }) => {
+  await page.goto('/?seed=BADGE')
+  await page.click('#custom-body summary')
+  const list = Array.from({length:24}, (_, i) => i === 3 ? 'W'.repeat(32) : 'Talk ' + i)
+  await page.fill('textarea', list.join('\n'))
+  await page.click('#use-custom-btn')
+  for (const format of ['pdf', 'png']) {
+    const download = page.waitForEvent('download')
+    await page.click('#export-' + format + '-btn')
+    expect(await (await download).failure()).toBeNull()
+  }
 })

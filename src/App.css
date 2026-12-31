@@ -20,7 +20,8 @@
 .nav-actions { margin-left: auto; }
 .nav-actions a { font-size: .9375rem; color: #e9ecf1; padding: 8px 0; }
 .nav-actions a:hover, .game-footer a:hover { text-decoration: underline; }
-.nav-actions .gx-theme-btn { min-width: 40px; min-height: 38px; }
+.nav-actions .gx-theme-btn { min-width: 42px; min-height: 44px; padding: 6px; }
+.nav-actions .gx-theme-btn svg { flex: none; width: 18px; height: 18px; }
 .game-footer {
   justify-content: center; padding: 16px; border-top: 1px solid var(--gx-border);
   font-size: .875rem; background: var(--gx-bg-alt);
@@ -188,7 +189,7 @@
 .science text { font: 700 23px Caveat, cursive; fill: var(--pen); stroke: none; }
 [data-theme=dark] .science { stroke: #75aea5; }
 .field-note strong { display: block; font: 700 2.375rem/1 Caveat, cursive; color: var(--pen); transform: rotate(-4deg); }
-.field-note p { margin: 12px 0 18px; font-weight: 600; line-height: 1.45; }
+.field-note p { text-wrap: balance; margin: 12px 0 18px; font-weight: 600; line-height: 1.45; }
 
 fieldset { border: none; padding: 0; margin: 0; }
 summary { cursor: pointer; font-weight: 700; font-size: .9375rem; }
@@ -224,10 +225,13 @@ textarea { resize: vertical; font-weight: 400; }
 #seed-input { flex: 1; }
 #new-card-btn { margin-top: 16px; }
 .game .primary { color: var(--ink); background: #deef94; border-color: var(--line); font-weight: 750; }
-#code-help { font-size: .8125rem; line-height: 1.45; color: var(--quiet); margin-top: 8px; }
+#code-help { overflow-wrap: anywhere; font-size: .8125rem; line-height: 1.45; color: var(--quiet); margin-top: 8px; }
 .heading { justify-content: space-between; }
 .game h2 { font: 600 clamp(1.6rem, 3.1vw, 2.44rem)/1.15 PlexCondensed, sans-serif; letter-spacing: -.035em; }
 #seed-display { max-width: 100%; overflow-wrap: anywhere; border-style: dashed; color: var(--pen); font: 700 1.25rem/1 Caveat, cursive; transform: rotate(-3deg); }
+.quick-rule { display: none; }
+#reset-btn:disabled { background: transparent; opacity: .65; }
+#view-btn { color: var(--pen); text-decoration: underline; text-underline-offset: 3px; }
 .progress { font-size: .875rem; margin: 4px 0 10px; gap: 4px; }
 .progress button { font: 600 1em var(--gx-font-sans); gap: 4px; background: transparent; border: 0; min-height: 38px; padding: 6px 8px;  }
 #bingo-banner { margin-right: auto; font-variant-numeric: tabular-nums; }
@@ -283,6 +287,16 @@ textarea { resize: vertical; font-weight: 400; }
   padding-inline: 2px;
 }
 .bingo-cell { isolation: isolate; }
+/* Only paint a hyphen at a line break. Keep the text of each square unchanged. */
+.word-break::after { content: "\00ad"; }
+.game .skip-grid {
+  position: absolute;
+  z-index: 3;
+  max-width: calc(100% - 48px);
+  background: var(--gx-bg-alt);
+}
+.game .skip-grid:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+.phrase .term { display: inline-block; max-width: 100%; vertical-align: top; hyphens: manual; }
 
 #bingo-grid button:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; }
 #bingo-grid.list { grid-template-columns: 1fr; }
@@ -299,6 +313,14 @@ textarea { resize: vertical; font-weight: 400; }
 }
 .list .bingo-header-cell { display: none; }
 #bingo-grid.list .bingo-cell { flex-direction: row; gap: 10px; min-height: 52px; font-size: 1.125rem; padding: 10px 24px; hyphens: manual; }
+.position-label {
+  font: 700 .9375rem var(--gx-font-mono);
+  color: var(--pen);
+  flex: none;
+}
+@media screen {
+  #bingo-grid.list .bingo-cell:has(.position-label) { justify-content: flex-start; text-align: left; padding-inline: 12px 20px; }
+}
 .list .free-space svg { width: 24px; margin: 0; }
 .actions { margin-top: 18px; }
 .actions button { padding-inline: 18px; }
@@ -327,6 +349,8 @@ textarea { resize: vertical; font-weight: 400; }
   .game aside { display: contents; }
   .field-note { order: 2; display: flex; align-items: center; gap: 12px; margin: 10px 7px 0; }
   .science { width: 22%; flex: none; }
+  .science .annotation { display: none; }
+  .quick-rule { display: block; margin-top: 4px; font-size: .875rem; font-weight: 600; }
   .field-note strong { display: none; }
   .field-note p { margin: 0; color: var(--pen); font: 700 1.2rem/1.35 Caveat, cursive; }
   #settings > summary { font-size: 1rem; padding: 9px 4px; }
@@ -335,8 +359,11 @@ textarea { resize: vertical; font-weight: 400; }
   #seed-display { font-size: 1rem; min-height: 38px; padding: 6px; }
   .progress { margin: 0 0 4px; font-size: .8125rem; }
   .progress svg { width: 14px; }
+  #bingo-grid .phrase { min-width: 0; }
+  #bingo-grid:not(.list) .phrase { text-wrap: wrap; hyphenate-limit-chars: 10 4 4; }
   .bingo-header-cell { font-size: 1.875rem; }
-  #bingo-grid .bingo-cell { padding: 14px 2px 10px; font-size: clamp(.8125rem, 3.35vw, 1rem); min-height: 96px; letter-spacing: -.02em; hyphens: auto; }
+  #bingo-grid .bingo-cell { padding: 14px 2px 10px; font-size: clamp(.8125rem, 3.6vw, 1rem); min-height: 96px; letter-spacing: -.015em; hyphens: auto; }
+
   #bingo-grid .number-mode { font-size: 1.5rem; }
   #bingo-grid .free-space { font-size: 1.25rem; }
   #bingo-grid:not(.list) [aria-pressed=true]::after { inset: 8% 6%; transform: rotate(-5deg); border-width: 1.5px; }
@@ -366,11 +393,15 @@ button, summary, .notice, .card-note { overflow-wrap: anywhere; }
   #seed-input { flex-basis: 6em; }
   .actions button { min-height: 44px; }
 }
+@media screen and (max-width: 450px) {
+  #bingo-grid:not(.list) { margin-inline: -5px; }
+  #bingo-grid:not(.list) .bingo-cell { padding-inline: 1px; letter-spacing: -.02em; }
+}
 @media (max-width: 365px) {
   .gx-nav-logo { gap: 5px; }
   .gx-nav-logo img { width: 22px; }
   .nav-actions a { font-size: .875rem; }
-  .nav-actions .gx-theme-btn { min-width: 34px; width: 34px; }
+  .nav-actions .gx-theme-btn { min-width: 38px; width: auto; }
   .heading { gap: 4px; }
   .progress svg, .actions svg { display: none; }
 
@@ -383,7 +414,7 @@ button, summary, .notice, .card-note { overflow-wrap: anywhere; }
 @media print {
   .game > section { padding: 0; border: none; box-shadow: none; background: white; }
   #seed-display { transform: none; }
-  .undo, .notice button, .card-note, .column-letter { display: none !important; }
+  .skip-grid, .quick-rule, .position-label, .undo, .notice button, .card-note, .column-letter { display: none !important; }
   .app { background: white; color: black; min-height: 0; display: block; }
   @page { margin: 12mm; }
   html, body, .app-main, .game { background: white; color: black; display: block; margin: 0; padding: 0; max-width: none; }

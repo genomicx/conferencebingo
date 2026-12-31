@@ -40,12 +40,12 @@ export default function App() {
       <nav className="gx-nav" aria-label="Main">
         <div className="gx-nav-inner">
           <div className="gx-nav-row">
-            <Link to={card} className="gx-nav-logo">
+            <Link to={card} state={route.state} className="gx-nav-logo">
               <img width="28" height="28" alt="" src="/bingo.svg"/>
               <h1 className="gx-nav-logo-name">Conference Bingo</h1>
             </Link>
             <div className="nav-actions">
-              {about ? <Link to={card}>Play</Link> : <Link to="/about" state={{ card }}>About</Link>}
+              {about ? <Link to={card} state={route.state}>Play</Link> : <Link to="/about" state={{ card, conference: route.state?.conference }}>About</Link>}
               <a className="repo" href={repository} target="_blank" rel="noopener noreferrer">GitHub</a>
               <ThemeSwitch />
             </div>
